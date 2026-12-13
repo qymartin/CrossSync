@@ -171,10 +171,10 @@ fun LineChart(
             val x = xAt(s)
             drawLine(LabelColor, Offset(x, padT), Offset(x, padT + plotH), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-            val rows = mutableListOf(labels[s] to tipFg)
+            val rows = mutableListOf(TipRow(labels[s], null, false))
             shown.forEach { line ->
                 val v = line.values.getOrNull(s)
-                rows += "${line.name}：${v?.let(line.format) ?: "—"}" to line.color
+                rows += TipRow("${line.name}：${v?.let(line.format) ?: "—"}", line.color, line.dashed)
                 if (v != null) drawCircle(TitleColor, 4.dp.toPx(), Offset(x, yAt(v, if (line.rightAxis) right!! else left)))
             }
             drawTooltip(measurer, rows, x, padT, padL, padL + plotW, tipBg, tipFg)
@@ -238,21 +238,41 @@ private fun DrawScope.drawLeftAligned(m: TextMeasurer, text: String, anchor: Off
     drawText(l, topLeft = Offset(anchor.x, anchor.y - l.size.height / 2f))
 }
 
+/** One tooltip line; [swatch] is the series colour shown as a short line before the text. */
+private data class TipRow(val text: String, val swatch: Color?, val dashed: Boolean)
+
+/** Text always uses [fg] so it stays readable on [bg]; series colour only appears in the swatch. */
 private fun DrawScope.drawTooltip(
-    m: TextMeasurer, rows: List<Pair<String, Color>>, x: Float, top: Float, minX: Float, maxX: Float, bg: Color, fg: Color,
+    m: TextMeasurer, rows: List<TipRow>, x: Float, top: Float, minX: Float, maxX: Float, bg: Color, fg: Color,
 ) {
-    val layouts = rows.mapIndexed { i, (t, c) ->
-        m.measure(t, TextStyle(color = if (i == 0) fg else c, fontSize = 12.sp,
+    val layouts = rows.mapIndexed { i, r ->
+        m.measure(r.text, TextStyle(color = fg, fontSize = 12.sp,
             fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal))
     }
     val pad = 8.dp.toPx()
-    val w = layouts.maxOf { it.size.width } + pad * 2
+    val swW = 14.dp.toPx()
+    val swGap = 6.dp.toPx()
+    val indent = if (rows.any { it.swatch != null }) swW + swGap else 0f
+    val w = layouts.mapIndexed { i, l -> l.size.width + if (rows[i].swatch != null) indent else 0f }.max() + pad * 2
     val h = layouts.sumOf { it.size.height } + pad * 2
     val bx = min(max(x - w / 2, minX), maxX - w).coerceAtLeast(0f)
     drawRoundRect(bg.copy(alpha = 0.94f), Offset(bx, top), Size(w, h.toFloat()), CornerRadius(8.dp.toPx()))
+    // light backing so a dark series colour still shows on a dark tooltip (and vice versa)
+    val swBack = fg.copy(alpha = 0.85f)
     var y = top + pad
-    layouts.forEach { l ->
-        drawText(l, topLeft = Offset(bx + pad, y))
+    layouts.forEachIndexed { i, l ->
+        val sw = rows[i].swatch
+        var tx = bx + pad
+        if (sw != null) {
+            val cy = y + l.size.height / 2f
+            drawRoundRect(swBack, Offset(tx - 2.dp.toPx(), cy - 4.dp.toPx()),
+                Size(swW + 4.dp.toPx(), 8.dp.toPx()), CornerRadius(3.dp.toPx()))
+            drawLine(sw, Offset(tx + 1.dp.toPx(), cy), Offset(tx + swW - 1.dp.toPx(), cy), 3.dp.toPx(),
+                cap = StrokeCap.Round,
+                pathEffect = if (rows[i].dashed) PathEffect.dashPathEffect(floatArrayOf(5f, 4f)) else null)
+            tx += indent
+        }
+        drawText(l, topLeft = Offset(tx, y))
         y += l.size.height
     }
 }
