@@ -51,10 +51,7 @@ class HealthConnectFitnessReader(context: Context) : FitnessReader {
         val end = to.plusDays(1).atStartOfDay(zone).toInstant()
         val inRange = { d: LocalDate -> !d.isBefore(from) && !d.isAfter(to) }
 
-        val calories = readAll(TotalCaloriesBurnedRecord::class, start, end)
-            .groupBy({ dateOf(it.startTime, it.startZoneOffset) to it.metadata.dataOrigin.packageName }, { it.energy.inKilocalories })
-            .entries.groupBy({ it.key.first }, { it.value.sum() })
-            .mapValues { (_, perApp) -> perApp.max() }
+        val calories = caloriesByDay(readAll(TotalCaloriesBurnedRecord::class, start, end))
 
         val weight = readAll(WeightRecord::class, start, end)
             .groupBy({ dateOf(it.time, it.zoneOffset) }, { it.weight.inKilograms })
@@ -74,6 +71,27 @@ class HealthConnectFitnessReader(context: Context) : FitnessReader {
             val n = nights[d]
             DayStats(calories[d], weight[d], fat[d], n?.total, n?.light, n?.deep, n?.rem)
         }.filterValues { !it.isEmpty() }
+    }
+
+    /**
+     * Calories per day. This app's own records (written by Sync) are Garmin's official daily
+     * totals, so on days that have one it is used as is, and its day is read from its record id
+     * ("garmin-total_calories-YYYY-MM-DD"), not from its start time: after a time zone change
+     * neighbouring days overlap and a start time can fall on the wrong date.
+     * Days without one: each app's records are summed and the app with the highest total is used.
+     */
+    private fun caloriesByDay(records: List<TotalCaloriesBurnedRecord>): Map<LocalDate, Double> {
+        val (own, others) = records.partition { it.metadata.dataOrigin.packageName == ctx.packageName }
+        val official = own.mapNotNull { r ->
+            val d = OWN_CALORIES_ID.matchEntire(r.metadata.clientRecordId ?: "")?.groupValues?.get(1)
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            d?.let { it to r.energy.inKilocalories }
+        }.toMap()
+        val fallback = (others + own.filter { OWN_CALORIES_ID.matchEntire(it.metadata.clientRecordId ?: "") == null })
+            .groupBy({ dateOf(it.startTime, it.startZoneOffset) to it.metadata.dataOrigin.packageName }, { it.energy.inKilocalories })
+            .entries.groupBy({ it.key.first }, { it.value.sum() })
+            .mapValues { (_, perApp) -> perApp.max() }
+        return fallback + official
     }
 
     private data class Night(val total: Double?, val light: Double?, val deep: Double?, val rem: Double?)
@@ -128,6 +146,8 @@ class HealthConnectFitnessReader(context: Context) : FitnessReader {
     }
 
     companion object {
+        /** Id of a daily total written by Sync; group 1 is the Garmin calendar date. */
+        private val OWN_CALORIES_ID = Regex(".+-total_calories-(\\d{4}-\\d{2}-\\d{2})")
         const val READ_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
     }
 }
