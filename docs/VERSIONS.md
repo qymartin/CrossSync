@@ -24,6 +24,7 @@
 ### 修复
 - 2026-12-13：Fitness 图表的数值框（点图表后弹出）原来每行文字用线的颜色，睡眠「总睡眠」线是深色，在深色框上看不清。改为文字统一用框的前景色（`inverseOnSurface`），每行前加一小段线色短线（虚线的线也画成虚线）表示是哪条线。只改 `fitness/LineChart.kt`。
 - 2026-12-16：换时区的日子（12/9、12/15）Fitness 卡路里偏高。原因：Fitness 按记录开始时间换算日期，换时区后相邻两天 CrossSync 的全天记录有重叠，第二天的记录被算进了前一天。改为：当天有 CrossSync（Sync 写入的 Garmin 每日总数）的记录就直接用它，日期取自记录编号 `garmin-total_calories-YYYY-MM-DD`，不再按时间换算；没有这条记录的日子才沿用「各 App 分别加总、取最高」。只改 `fitness/HealthConnectFitnessReader.kt`。
+- 2026-12-23：Fitness 图表纵轴。① 同一指标在日 / 月 / 年三个视图用同一个纵轴范围（按三个粒度的全部数据计算，`ChartLine.scaleValues`），切换粒度时刻度不变；开关某条线时仍按显示中的线重新计算。② 每格刻度增加 3、4 档（原来 2.5 直接跳到 5，睡眠被撑到 0–20h，现在是 0–12h）。③ 底部已到 0 时，顶部只在最高点上方留少量空白。其他规则不变。改 `fitness/LineChart.kt`、`fitness/FitnessScreen.kt`。
 
 ## v1.2
 

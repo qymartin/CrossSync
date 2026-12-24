@@ -153,6 +153,9 @@ fun FitnessScreen() {
 
     val days = remember(version) { repo.store.snapshot() }
     val series = remember(version, grain) { Aggregation.build(days, grain) }
+    // Each metric's values at every grain, so its chart axis is the same on day, month and year.
+    val allGrains = remember(version) { Grain.entries.map { Aggregation.build(days, it).values } }
+    fun scale(f: Field): List<Double?> = allGrains.flatMap { it.getValue(f) }
 
     fun toggle(key: String) {
         hidden = if (key in hidden) hidden - key else hidden + key
@@ -236,18 +239,18 @@ fun FitnessScreen() {
         val v = series.values
         val charts = listOf(
             "总卡路里" to listOf(
-                ChartLine("总卡路里（kcal）", Orange, v.getValue(Field.CALORIES), format = ::f0),
+                ChartLine("总卡路里（kcal）", Orange, v.getValue(Field.CALORIES), scaleValues = scale(Field.CALORIES), format = ::f0),
             ),
             "体重 / 体脂率" to listOf(
-                ChartLine("体重（kg）", Blue, v.getValue(Field.WEIGHT), connectGaps = true, format = ::f1),
-                ChartLine("体脂率（%）", Orange, v.getValue(Field.BODY_FAT), rightAxis = true, dashed = true,
+                ChartLine("体重（kg）", Blue, v.getValue(Field.WEIGHT), scaleValues = scale(Field.WEIGHT), connectGaps = true, format = ::f1),
+                ChartLine("体脂率（%）", Orange, v.getValue(Field.BODY_FAT), scaleValues = scale(Field.BODY_FAT), rightAxis = true, dashed = true,
                     connectGaps = true, format = { f1(it) + "%" }, unit = "%"),
             ),
             "睡眠" to listOf(
-                ChartLine("总睡眠（小时）", White, v.getValue(Field.SLEEP_HOURS), format = { f1(it) + "h" }, unit = "h"),
-                ChartLine("浅睡 %", LightBlue, v.getValue(Field.LIGHT), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
-                ChartLine("深睡 %", Indigo, v.getValue(Field.DEEP), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
-                ChartLine("REM %", Purple, v.getValue(Field.REM), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
+                ChartLine("总睡眠（小时）", White, v.getValue(Field.SLEEP_HOURS), scaleValues = scale(Field.SLEEP_HOURS), format = { f1(it) + "h" }, unit = "h"),
+                ChartLine("浅睡 %", LightBlue, v.getValue(Field.LIGHT), scaleValues = scale(Field.LIGHT), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
+                ChartLine("深睡 %", Indigo, v.getValue(Field.DEEP), scaleValues = scale(Field.DEEP), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
+                ChartLine("REM %", Purple, v.getValue(Field.REM), scaleValues = scale(Field.REM), rightAxis = true, dashed = true, format = { f0(it) + "%" }, unit = "%"),
             ),
         )
 

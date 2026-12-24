@@ -51,6 +51,8 @@ data class ChartLine(
     val format: (Double) -> String,
     /** Suffix for this line's axis labels, e.g. "%" or "h". */
     val unit: String = "",
+    /** Values the axis is scaled to: the same metric at every grain, so the scale stays put when switching. */
+    val scaleValues: List<Double?> = values,
 )
 
 
@@ -187,10 +189,10 @@ private data class Axis(val lo: Double, val step: Double, val n: Int) {
     val hi: Double get() = lo + step * n
 }
 
-/** Smallest "nice" whole step (1, 2, 5, 10, 20, 25, 50, ...) that is at least [raw]. */
+/** Smallest "nice" whole step (1, 2, 3, 4, 5, 10, 20, 25, 30, 40, 50, ...) that is at least [raw]. */
 private fun niceStep(raw: Double): Double {
     val p = 10.0.pow(floor(log10(max(raw, 1e-9))))
-    for (m in listOf(1.0, 2.0, 2.5, 5.0, 10.0)) {
+    for (m in listOf(1.0, 2.0, 2.5, 3.0, 4.0, 5.0, 10.0)) {
         val v = m * p
         if (v >= raw && v >= 1.0 && v % 1.0 == 0.0) return v
     }
@@ -198,18 +200,21 @@ private fun niceStep(raw: Double): Double {
 }
 
 /**
- * Axis for these lines: the data takes up about the middle half of the height (so lines are
- * not overly steep), never goes below 0, ticks are whole numbers, and there are always 5 labels.
- * The right axis passes the left axis' [intervals] so both line up with the same grid.
+ * Axis for these lines, scaled to their [ChartLine.scaleValues] (every grain), so a metric keeps
+ * the same scale on the day, month and year views. The data takes up about the middle half of
+ * the height (so lines are not overly steep), never goes below 0, ticks are whole numbers, and
+ * there are always 5 labels. When the bottom is clamped to 0 the top only keeps a small margin
+ * above the highest value. The right axis passes the left axis' [intervals] so both share a grid.
  */
 private fun axisFor(lines: List<ChartLine>, intervals: Int?): Axis? {
-    val vals = lines.flatMap { it.values.filterNotNull() }
+    val vals = lines.flatMap { it.scaleValues.filterNotNull() }
     if (vals.isEmpty()) return null
     val mn = vals.min()
     val mx = vals.max()
-    val pad = maxOf((mx - mn) * 0.5, abs(vals.average()) * 0.03, 1.0)
+    val minPad = maxOf(abs(vals.average()) * 0.03, 1.0)
+    val pad = maxOf((mx - mn) * 0.5, minPad)
     val low = max(0.0, mn - pad)
-    val high = mx + pad
+    val high = mx + if (low == 0.0) maxOf((mx - mn) * 0.1, minPad) else pad
     // Always 4 steps = 5 labels, on every chart and both axes.
     val n = intervals ?: 4
     var step = niceStep((high - low) / n)
